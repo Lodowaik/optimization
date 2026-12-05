@@ -52,6 +52,8 @@ double diff_phi(double mu, double lambda, double phi_n, double D) {
 
 
 int main() {
+// Inizializza il generatore di numeri casuali UNA SOLA VOLTA
+    srand((unsigned int)time(NULL));
 
 //esempio di valori dei parametri:
 double *mu = (double *)malloc((10)*sizeof(double));
@@ -83,23 +85,27 @@ for (int i = 0; i < 10; i++) {
    }
 for (int j = 0; j < 10; j++) {for (int i = 0; i < 10; i++) {mean_exit_times[j][i] = -0.01; }}
 
+double N_traj_effettive; //numero di traiettorie in cui c'è stato davvero un passaggio della barriera
 
 for (int j = 0; j < 10; j++) {
 for (int i = 0; i < 10; i++) {
+	N_traj_effettive = 0; //devo reinizializzarlo a zero per ogni coppia i,j
 for (int k = 0; k < N_traj; k++) {
-	exit_times[j][i] = -0.1; //conviene inizializzarlo a un valore impossibile per evitare che faccia cose strane nei casi in cui non c'è passaggio della barriera
+	exit_times[j][i] = -0.01; //conviene inizializzarlo a un valore impossibile per evitare che faccia cose strane nei casi in cui non c'è passaggio della barriera
 	phi[0] = minimum1(mu[j], lambda); //inizializzo il campo al valore del minimo a sinistra
 for (int n = 0; n < N; n++){	
    phi[n+1] = phi[n] + diff_phi(mu[j], lambda, phi[n], D_vec[i]);
    if (phi[n+1] > 0.0) {
 	 //  printf("Con D = %.3f, la barriera è stata attraversata al passo %d \n", D_vec[i], n+1);
            exit_times[j][i] = n+1;
-	   mean_exit_times[j][i] += exit_times[j][i]/N_traj;
+	   mean_exit_times[j][i] += exit_times[j][i];
+	   N_traj_effettive += 1;
 	   break;}
      }   
-   }
+   } mean_exit_times[j][i] = mean_exit_times[j][i]/N_traj_effettive;
 }
 }
+
 
 const char *b = "data_doublewell.dat";
 //qui provo a fare il file di output, su cui stampo solo l'ultimo phi prodotto (cioè con l'ultimo valore di D)
