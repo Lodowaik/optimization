@@ -2,7 +2,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <time.h>
-#include <random>
 
 //LO SCOPO è MISURARE IL TEMPO DI USCITA
 
@@ -56,19 +55,21 @@ int main() {
     srand((unsigned int)time(NULL));
 
 //esempio di valori dei parametri:
-double *mu = (double *)malloc((10)*sizeof(double));
-for (int i = 0; i < 10; i++) {mu[i] = 0.1*(i+1);}
+int dim_mu = 4;
+double *mu = (double *)malloc((dim_mu)*sizeof(double));
+for (int i = 0; i < dim_mu; i++) {mu[i] = 0.1*(i+1);}
 lambda = 1.0;
-double *D_vec = (double *)malloc((10)*sizeof(double)); 
-for (int i = 0; i < 10; i++) {D_vec[i] = 0.008*(i+1);}
+int dim_D = 4;
+double *D_vec = (double *)malloc((dim_D)*sizeof(double)); 
+for (int i = 0; i < dim_D; i++) {D_vec[i] = 0.1*(i+1);}
 delta_t = 0.001; //dovrebbe essere 10^(-3) oppure 10^(-4) per assicurare stabilità
-N = 100000;
-int N_traj = 500; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
+N = 1000000;
+int N_traj = 400; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
 //double min1 = minimum1(mu, lambda);
 //double min2 = -min1;
 
-double *delta_V_vec = (double *)malloc(10*sizeof(double));
-for (int i = 0; i < 10; i++) {
+double *delta_V_vec = (double *)malloc(dim_mu*sizeof(double));
+for (int i = 0; i < dim_mu; i++) {
 	delta_V_vec[i] = pow(mu[i], 4)/(4*lambda);   //differenza tra V(0) e V_min, quindi altezza della barriera
 		}
 
@@ -77,21 +78,21 @@ double *phi = (double *)malloc((N+1)*sizeof(double));
 
 //double *time = (double *)malloc((100)*sizeof(double));
 // Matrice per i tempi medi di uscita: exit_times[indice_mu][indice_D]
-double **exit_times = (double **)malloc(10 * sizeof(double *));
-double **mean_exit_times = (double **)malloc(10*sizeof(double *));
+double **exit_times = (double **)malloc(dim_mu*sizeof(double *));
+double **mean_exit_times = (double **)malloc(dim_mu*sizeof(double *));
 for (int i = 0; i < 10; i++) {
-   exit_times[i] = (double *)malloc(10 * sizeof(double));
-   mean_exit_times[i] = (double *)malloc(10 * sizeof(double));
+   exit_times[i] = (double *)malloc(dim_D * sizeof(double));
+   mean_exit_times[i] = (double *)malloc(dim_D * sizeof(double));
    }
-for (int j = 0; j < 10; j++) {for (int i = 0; i < 10; i++) {mean_exit_times[j][i] = -0.01; }}
+for (int j = 0; j < dim_mu; j++) {for (int i = 0; i < dim_D; i++) {mean_exit_times[j][i] = 0; }}
 
 double N_traj_effettive; //numero di traiettorie in cui c'è stato davvero un passaggio della barriera
 
-for (int j = 0; j < 10; j++) {
-for (int i = 0; i < 10; i++) {
+for (int j = 0; j < dim_mu; j++) {
+for (int i = 0; i < dim_D; i++) {
 	N_traj_effettive = 0; //devo reinizializzarlo a zero per ogni coppia i,j
 for (int k = 0; k < N_traj; k++) {
-	exit_times[j][i] = -0.01; //conviene inizializzarlo a un valore impossibile per evitare che faccia cose strane nei casi in cui non c'è passaggio della barriera
+	exit_times[j][i] = 0; //conviene inizializzarlo a un valore impossibile per evitare che faccia cose strane nei casi in cui non c'è passaggio della barriera
 	phi[0] = minimum1(mu[j], lambda); //inizializzo il campo al valore del minimo a sinistra
 for (int n = 0; n < N; n++){	
    phi[n+1] = phi[n] + diff_phi(mu[j], lambda, phi[n], D_vec[i]);
@@ -102,7 +103,15 @@ for (int n = 0; n < N; n++){
 	   N_traj_effettive += 1;
 	   break;}
      }   
-   } mean_exit_times[j][i] = mean_exit_times[j][i]/N_traj_effettive;
+   } 
+
+// Calcola la media SOLO se c'è stata almeno un'uscita
+        if (N_traj_effettive > 0) {
+            mean_exit_times[j][i] = delta_t*(mean_exit_times[j][i] / N_traj_effettive);
+        } else {
+            mean_exit_times[j][i] = -1.0; // Valore sentinella: nessuna uscita
+        }
+
 }
 }
 
@@ -131,15 +140,14 @@ if (output_file_time == NULL) { // Check open
   }  //serve per il debugging
  // Write the results to the output file
   fprintf(output_file_time, " DeltaV/D          exit time  \n");
-  for (int j = 0; j < 10; j++) {
-  for (int i = 0; i < 10; i++) {
+  for (int j = 0; j < dim_mu; j++) {
+  for (int i = 0; i < dim_D; i++) {
+	  // Stampa SOLO se la media è valida (maggiore di zero)
+        if (mean_exit_times[j][i] > 0.0) {
          fprintf(output_file_time, "%.2f            %.5f      \n", delta_V_vec[j]/D_vec[i], mean_exit_times[j][i]);
-   }}
+   }}}
 
 fclose(output_file_time);
-
-
-
 
 free(phi); //per liberare la memoria occupata da phi
 free(mu);
