@@ -19,7 +19,13 @@ double potential(double mu, double lambda, double phi_n) {
         return potential;
 }
 
-double diff_phi(double mu, double lambda, double phi_n) {
+//qui metto le funzioni per calcolare i due minimi simmetrici, che chiamo min1 e min2
+double min1(double mu, double lambda) {
+	double min1 = -sqrt(pow(mu, 2)/lambda);
+	return min1; }
+double min2 = -min1(mu, lambda);
+
+double diff_phi(double mu, double lambda, double phi_n, double D) {
            double delta_phi = 0;
 	  // double epsilon = (double) rand() / RAND_MAX; //numero random fra 0 e 1 (o deve essere fra -1 e 1?)
            
@@ -41,17 +47,21 @@ int main() {
 //esempio di valori dei parametri:
 mu = 1.0;
 lambda = 1.0;
-D = 0.1;
+double *D_vec = (double *)malloc((10)*sizeof(double)); 
+for (int i = 0; i < 10; i++) {D_vec[i] = 0.05*i;}
 delta_t = 0.01;
 N = 100000;
 
 
-double *phi = (double *)malloc(N*sizeof(double));
+double *phi = (double *)malloc((N+1)*sizeof(double));
+phi[0] = min1(mu, lambda); //inizializzo il campo al valore del minimo a sinistra
 
+for (int i = 0; i < 10; i++) {
 for (int n = 0; n < N; n++){ 
-   phi[n+1] = phi[n] + diff_phi(mu, lambda, phi[n]);
+   phi[n+1] = phi[n] + diff_phi(mu, lambda, phi[n], D_vec[i]);
+   if (phi[n] > 0.0) {printf("Con D = %.2f, la barriera è stata attraversata al passo %d \n", D_vec[i], n); break;}
    }
-
+}
 const char *b = "data_doublewell.dat";
 //qui provo a fare il file di output
 FILE *output_file = fopen(b, "w");
