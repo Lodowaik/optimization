@@ -8,7 +8,7 @@
 
 //potrei usare uno di quei metodi strambi per la risoluzione delle equazioni differenziali tipo runge kutta?
 
-double delta_t;  //o dovrei metterlo come variabile delle funzioni, così da poterlo variare?
+double delta_t;  
 double mu;
 double lambda;
 double D;
@@ -20,10 +20,19 @@ double potential(double mu, double lambda, double phi_n) {
 }
 
 //il generatore di numeri casuali va inizializzato fuori da cicli e funzioni perché altrimenti fa bordello
- std::mt19937 generator;
- double mean = 0.0;
- double stddev  = 1.0;
- std::normal_distribution<double> normal(mean, stddev);
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+// Generatore di numeri gaussiani (Media 0, Varianza 1) in C
+// Usa la trasformata di Box-Muller
+double gaussian_rand() {
+    double u1 = (double)rand() / RAND_MAX;
+    double u2 = (double)rand() / RAND_MAX;
+    // Evita log(0)
+    while (u1 == 0.0) u1 = (double)rand() / RAND_MAX; 
+    return sqrt(-2.0 * log(u1)) * cos(2.0 * M_PI * u2);
+}
+
 
 //qui metto le funzioni per calcolare i due minimi simmetrici, che chiamo min1 e min2
 double minimum1(double mu, double lambda) {
@@ -33,10 +42,8 @@ double minimum1(double mu, double lambda) {
 
 double diff_phi(double mu, double lambda, double phi_n, double D) {
            double delta_phi = 0;
-	  // double epsilon = (double) rand() / RAND_MAX; //numero random fra 0 e 1 (o deve essere fra -1 e 1?)
-           
 	  //qui genero epsilon, che ha distribuzione gaussiana con media 0 e varianza 1 (NON è UNIFORME)
-	  double epsilon = normal(generator);
+	  double epsilon = gaussian_rand();
 
 	   double dW_t = sqrt(delta_t) * epsilon; //è il rumore 
 	   delta_phi = -(-pow(mu, 2) * phi_n + lambda * pow(phi_n, 3)) * delta_t + sqrt(2*D) * dW_t;
@@ -52,8 +59,9 @@ for (int i = 0; i < 10; i++) {mu[i] = 0.1*(i+1);}
 lambda = 1.0;
 double *D_vec = (double *)malloc((10)*sizeof(double)); 
 for (int i = 0; i < 10; i++) {D_vec[i] = 0.008*(i+1);}
-delta_t = 0.01;
+delta_t = 0.001; //dovrebbe essere 10^(-3) oppure 10^(-4) per assicurare stabilità
 N = 100000;
+int N_traj = 500; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
 //double min1 = minimum1(mu, lambda);
 //double min2 = -min1;
 
@@ -64,23 +72,34 @@ for (int i = 0; i < 10; i++) {
 
 
 double *phi = (double *)malloc((N+1)*sizeof(double));
-//phi[0] = min1; //inizializzo il campo al valore del minimo a sinistra
 
-double *time = (double *)malloc((100)*sizeof(double));
+//double *time = (double *)malloc((100)*sizeof(double));
+// Matrice per i tempi medi di uscita: exit_times[indice_mu][indice_D]
+double **exit_times = (double **)malloc(10 * sizeof(double *));
+double **mean_exit_times = (double **)malloc(10*sizeof(double *));
+for (int i = 0; i < 10; i++) {
+   exit_times[i] = (double *)malloc(10 * sizeof(double));
+   mean_exit_times[i] = (double *)malloc(10 * sizeof(double));
+   }
+for (int j = 0; j < 10; j++) {for (int i = 0; i < 10; i++) {mean_exit_times[j][i] = -0.01; }}
+
 
 for (int j = 0; j < 10; j++) {
 for (int i = 0; i < 10; i++) {
-	phi[0] = minimum1(mu[j], lambda);
+for (int k = 0; k < N_traj; k++) {
+	exit_times[j][i] = -0.1; //conviene inizializzarlo a un valore impossibile per evitare che faccia cose strane nei casi in cui non c'è passaggio della barriera
+	phi[0] = minimum1(mu[j], lambda); //inizializzo il campo al valore del minimo a sinistra
 for (int n = 0; n < N; n++){	
    phi[n+1] = phi[n] + diff_phi(mu[j], lambda, phi[n], D_vec[i]);
-   if (phi[n] > 0.0) {
-	   printf("Con D = %.3f, la barriera è stata attraversata al passo %d \n", D_vec[i], n);
-           time[(j+1)*i] = n;
+   if (phi[n+1] > 0.0) {
+	 //  printf("Con D = %.3f, la barriera è stata attraversata al passo %d \n", D_vec[i], n+1);
+           exit_times[j][i] = n+1;
+	   mean_exit_times[j][i] += exit_times[j][i]/N_traj;
 	   break;}
      }   
    }
 }
-
+}
 
 const char *b = "data_doublewell.dat";
 //qui provo a fare il file di output, su cui stampo solo l'ultimo phi prodotto (cioè con l'ultimo valore di D)
@@ -108,7 +127,7 @@ if (output_file_time == NULL) { // Check open
   fprintf(output_file_time, " DeltaV/D          exit time  \n");
   for (int j = 0; j < 10; j++) {
   for (int i = 0; i < 10; i++) {
-         fprintf(output_file_time, "%.2f            %.5f      \n", delta_V_vec[i]/D_vec[j], time[(i+1)*j]);
+         fprintf(output_file_time, "%.2f            %.5f      \n", delta_V_vec[j]/D_vec[i], mean_exit_times[j][i]);
    }}
 
 fclose(output_file_time);
@@ -117,6 +136,10 @@ fclose(output_file_time);
 
 
 free(phi); //per liberare la memoria occupata da phi
+free(mu);
+free(D_vec);
+free(exit_times);
+free(mean_exit_times);
 
 return 0;
 }
