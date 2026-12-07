@@ -78,7 +78,8 @@ double *phi = (double *)malloc((N+1)*sizeof(double));
 
 //questo mi serve per calcolare la media temporale di phi e vedere quando si attesta su zero, cioè quando il sistema perde memoria dello stato iniziale
 double *phi_mean = (double *)malloc((N+1)*sizeof(double)); //sulla singola traiettoria
-double *phi_mean_true = (double *)malloc((N+1)*sizeof(double)); //sulle traiettorie relative alla stessa configurazione di mu e D
+double **phi_mean_true = (double **)malloc(dim_D*sizeof(double *)); //sulle traiettorie relative alla stessa configurazione di mu e D
+for (int j = 0; j < dim_D; j++) { phi_mean_true[j] = (double *)malloc((N+1)*sizeof(double));}
 
 //double *time = (double *)malloc((100)*sizeof(double));
 // Matrice per i tempi medi di uscita: exit_times[indice_mu][indice_D]
@@ -92,9 +93,9 @@ for (int j = 0; j < dim_mu; j++) {for (int i = 0; i < dim_D; i++) {mean_exit_tim
 
 double N_traj_effettive; //numero di traiettorie in cui c'è stato davvero un passaggio della barriera
 
-for (int j = 0; j < dim_mu; j++) {
+for (int j = 0; j < 1; j++) {  //provo a fissare il ciclo su mu (fisso mu al valore iniziale)
 for (int i = 0; i < dim_D; i++) {
-	phi_mean_true[0] = phi[0];
+	phi_mean_true[i][0] = phi[0];
 	N_traj_effettive = 0; //devo reinizializzarlo a zero per ogni coppia i,j
 for (int k = 0; k < N_traj; k++) {
 	exit_times[j][i] = 0; //conviene inizializzarlo a un valore impossibile per evitare che faccia cose strane nei casi in cui non c'è passaggio della barriera
@@ -103,7 +104,7 @@ for (int k = 0; k < N_traj; k++) {
 for (int n = 0; n < N; n++){	
    phi[n+1] = phi[n] + diff_phi(mu[j], lambda, phi[n], D_vec[i]);
    phi_mean[n+1] = (phi_mean[n]*n + phi[n+1])/(n+1);
-   phi_mean_true[n+1] += phi_mean[n+1];
+   phi_mean_true[i][n+1] += phi_mean[n+1];
   // if (phi[n+1] > 0.0) {
 	  // printf("Con D = %.3f, la barriera è stata attraversata al passo %d \n", D_vec[i], n+1);
     //       exit_times[j][i] = n+1;
@@ -113,7 +114,7 @@ for (int n = 0; n < N; n++){
 //	   }
 	   }}
 
-for (int n = 0; n < N; n++) {phi_mean_true[n] = phi_mean_true[n]/N_traj;}
+for (int i = 0; i < dim_D; i++) {for (int n = 0; n < N; n++) {phi_mean_true[i][n] = phi_mean_true[i][n]/N_traj;}}
    /////////////////////////
  //  if (i==3 && j==1) { 
  //   phi[0] = minimum1(mu[j], lambda);
@@ -149,9 +150,9 @@ FILE *output_file_prova = fopen(l, "w");
 if (output_file_prova == NULL) { // Check open
     printf("Error opening output file");
     return 1; }
-fprintf(output_file_prova, "n      phi_mean[n]\n");
+fprintf(output_file_prova, "time       phi_mean[n](D=%.3f)      phi_mean[n](D=%.3f)        phi_mean[n](D=%.3f)        phi_mean[n](D=%.3f)    \n", D_vec[0], D_vec[1], D_vec[2], D_vec[3]);
 for (int q = 0; q < N; q++) {
-         fprintf(output_file_prova, "%.3f      %.5f      \n", q*delta_t, phi_mean_true[q]);
+         fprintf(output_file_prova, "%.3f        %.5f        %.5f         %.5f         %.5f\n", q*delta_t, phi_mean_true[0][q],  phi_mean_true[1][q],  phi_mean_true[2][q],  phi_mean_true[3][q]);
    }
 
 
@@ -164,11 +165,13 @@ for (int i = 0; i < dim_mu; i++) {
     free(exit_times[i]);
     free(mean_exit_times[i]);
 }
+for (int i = 0; i < dim_D; i++) {
+	free(phi_mean_true[i]);}
 //solo dopo posso liberare l'array principale
+free(phi_mean_true);
 free(exit_times);
 free(mean_exit_times);
 free(phi_mean);
-free(phi_mean_true);
 free(delta_V_vec);
 
 return 0;
