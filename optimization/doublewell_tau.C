@@ -50,6 +50,46 @@ double diff_phi(double mu, double lambda, double phi_n, double D) {
 }
 
 
+double fit_tau_exp(double *corr, int N, double dt,
+                   int n_min, int n_max) {
+
+    double Sx = 0.0;
+    double Sy = 0.0;
+    double Sxx = 0.0;
+    double Sxy = 0.0;
+    int count = 0;
+
+    for (int n = n_min; n <= n_max; n++) {
+
+        double t = n * dt;
+        double C = corr[n];
+        // Il logaritmo richiede C strettamente positivo
+        if (C <= 0.0)
+            continue;
+        double y = log(C);
+        Sx  += t;
+        Sy  += y;
+        Sxx += t * t;
+        Sxy += t * y;
+        count++;
+    }
+
+    if (count < 2)
+        return -1.0;
+
+    // Coefficiente angolare della retta
+    double b = (count * Sxy - Sx * Sy) /
+               (count * Sxx - Sx * Sx);
+
+    if (b >= 0.0)
+        return -1.0;
+
+    double tau = -1.0 / b;
+
+    return tau;
+}
+
+
 int main() {
 // Inizializza il generatore di numeri casuali UNA SOLA VOLTA
     srand((unsigned int)time(NULL));
@@ -57,16 +97,17 @@ int main() {
 //esempio di valori dei parametri:
 int dim_mu = 1;
 double *mu = (double *)malloc((dim_mu)*sizeof(double));
-for (int i = 0; i < dim_mu; i++) {mu[i] = 1;}
-lambda = 0.2;
+for (int i = 0; i < dim_mu; i++) {mu[i] = 1.5;}
+lambda = 1;
 int dim_D = 1;
 double *D_vec = (double *)malloc((dim_D)*sizeof(double)); 
-for (int i = 0; i < dim_D; i++) {D_vec[i] = 0.2;}
+for (int i = 0; i < dim_D; i++) {D_vec[i] = 0.3;}
 double D_tau = D_vec[0];
-int iter = 50;
+int iter = 10;
+double tau_vec[iter];
 delta_t = 0.001; //dovrebbe essere 10^(-3) oppure 10^(-4) per assicurare stabilità
 N = 1000000;
-int N_traj = 200; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
+int N_traj = 100; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
 //double min1 = minimum1(mu, lambda);
 //double min2 = -min1;
 
@@ -80,10 +121,10 @@ double *phi = (double *)malloc((N+1)*sizeof(double));
 
 //questo mi serve per calcolare la media temporale di phi e vedere quando si attesta su zero, cioè quando il sistema perde memoria dello stato iniziale
 double *phi_mean = (double *)malloc((N+1)*sizeof(double)); //sulla singola traiettoria
-double **phi_mean_true = (double **)malloc(dim_D*sizeof(double *)); //sulle traiettorie relative alla stessa configurazione di mu e D
+double **phi_mean_true = (double **)malloc(iter*sizeof(double *)); //sulle traiettorie relative alla stessa configurazione di mu e D
 for (int j = 0; j < iter; j++) { phi_mean_true[j] = (double *)malloc((N+1)*sizeof(double));
 for (int n = 0; n < N; n++) {phi_mean_true[j][n] = 0; }}
-int N_big = 5000000;
+int N_big = 50000;
 double *phi_big = (double *)malloc(N_big*sizeof(double)); //qui metto il valore di phi per una traiettoria lunghissima che mi serve per ottenere il grafico di cofnronto tra distribuzione teorica e distribuzione che si ottiene dalla simulazione
 //double *time = (double *)malloc((100)*sizeof(double));
 // Matrice per i tempi medi di uscita: exit_times[indice_mu][indice_D]
@@ -159,17 +200,18 @@ int j = 0;
 double **sign = (double **)malloc(iter*sizeof(double *));
 double **corr = (double **)malloc(iter*sizeof(double *));
 		for (int i = 0; i < iter; i++) {
-		sign[i] = (double *)malloc(N*sizeof(double));
-		corr[i] = (double *)malloc(N*sizeof(double));}
+		sign[i] = (double *)malloc((N+1)*sizeof(double));
+		corr[i] = (double *)malloc((N+1)*sizeof(double));}
                 
 
 
-// Simulo per i diversi valori di D
+
 for (int i = 0; i < iter; i++) {
 
-    // Azzero la media d'insieme per questo D
+    // Azzero la media d'insieme per questa iterazione
     for (int n = 0; n <= N; n++) {
-        phi_mean_true[i][n] = 0.0;
+            corr[i][n] = 0.0;
+	    phi_mean_true[i][n] = 0.0;
     }
 
     // Ripeto la simulazione N_traj volte
@@ -203,6 +245,8 @@ phi_mean[n+1] = (phi_mean[n]*n + phi[n+1])/(n+1);
         phi_mean_true[i][n] /= N_traj;
 	corr[i][n] /= N_traj;
     }
+    tau_vec[i] = fit_tau_exp(corr[i], N, delta_t,
+                         10, N);
 }
 
 double D_big = 2; //metto D grande per la simulazione che mi serve per confrontare distribuzione teorica e sperinentale: così arriva prima all'equilibrio                                                                                     
@@ -216,15 +260,14 @@ double D_big = 2; //metto D grande per la simulazione che mi serve per confronta
 const char *k = "data_tau.dat";
 //CONTINUARE SCRIVENDO COME DATA.PHIMEAN L'OUTPUT
 //DALLA CORRELAZIONE SI PUò STIMARE IL TEMPO DI PERDITA DI MEMORIA	
-FILE *output_file_corr = fopen(k, "w");
-if (output_file_corr ==NULL) {
+FILE *output_file_tau = fopen(k, "w");
+if (output_file_tau ==NULL) {
 	printf("Error opening output file");
 	return 1;}
-fprintf(output_file_corr, "time    corr[n]   \n");
+fprintf(output_file_tau, "tau   \n");
 for (int j = 0; j < iter; j++) {
-for (int q = 0; q < N; q++) {
-	fprintf(output_file_corr, "%.3f    %.5f \n", q*delta_t, corr[j][q]);}} 
-fclose(output_file_corr);
+	fprintf(output_file_tau, "%.5f \n", tau_vec[j]);} 
+fclose(output_file_tau);
 
 
 free(phi); //per liberare la memoria occupata da phi
