@@ -103,11 +103,11 @@ int dim_D = 1;
 double *D_vec = (double *)malloc((dim_D)*sizeof(double)); 
 for (int i = 0; i < dim_D; i++) {D_vec[i] = 0.3;}
 double D_tau = D_vec[0];
-int iter = 10;
+int iter = 100;
 double tau_vec[iter];
 delta_t = 0.001; //dovrebbe essere 10^(-3) oppure 10^(-4) per assicurare stabilità
 N = 1000000;
-int N_traj = 100; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
+int N_traj = 200; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
 //double min1 = minimum1(mu, lambda);
 //double min2 = -min1;
 
@@ -125,7 +125,7 @@ double **phi_mean_true = (double **)malloc(iter*sizeof(double *)); //sulle traie
 for (int j = 0; j < iter; j++) { phi_mean_true[j] = (double *)malloc((N+1)*sizeof(double));
 for (int n = 0; n < N; n++) {phi_mean_true[j][n] = 0; }}
 int N_big = 50000;
-double *phi_big = (double *)malloc(N_big*sizeof(double)); //qui metto il valore di phi per una traiettoria lunghissima che mi serve per ottenere il grafico di cofnronto tra distribuzione teorica e distribuzione che si ottiene dalla simulazione
+double *phi_big = (double *)malloc((N_big+1)*sizeof(double)); //qui metto il valore di phi per una traiettoria lunghissima che mi serve per ottenere il grafico di cofnronto tra distribuzione teorica e distribuzione che si ottiene dalla simulazione
 //double *time = (double *)malloc((100)*sizeof(double));
 // Matrice per i tempi medi di uscita: exit_times[indice_mu][indice_D]
 double **exit_times = (double **)malloc(dim_mu*sizeof(double *));
@@ -228,7 +228,7 @@ for (int i = 0; i < iter; i++) {
         for (int n = 0; n < N; n++) {
             
             phi[n+1] = phi[n] +
-                diff_phi(mu[j], lambda, phi[n], D_vec[i]);
+                diff_phi(mu[j], lambda, phi[n], D_vec[0]);
                if (phi[n+1]<0){sign[i][n+1]=-1;}
 	       if (phi[n+1]>=0){sign[i][n+1]=1;}
 	       corr[i][n+1] += sign[i][0]*sign[i][n+1]; 
@@ -246,7 +246,7 @@ phi_mean[n+1] = (phi_mean[n]*n + phi[n+1])/(n+1);
 	corr[i][n] /= N_traj;
     }
     tau_vec[i] = fit_tau_exp(corr[i], N, delta_t,
-                         10, N);
+                         1000, 80000);
 }
 
 double D_big = 2; //metto D grande per la simulazione che mi serve per confrontare distribuzione teorica e sperinentale: così arriva prima all'equilibrio                                                                                     

@@ -57,11 +57,11 @@ int main() {
 //esempio di valori dei parametri:
 int dim_mu = 4;
 double *mu = (double *)malloc((dim_mu)*sizeof(double));
-for (int i = 0; i < dim_mu; i++) {mu[i] = 0.1*(i+1);}
+for (int i = 0; i < dim_mu; i++) {mu[i] = 0.1*(i+15);}
 lambda = 1.0;
 int dim_D = 4;
 double *D_vec = (double *)malloc((dim_D)*sizeof(double)); 
-for (int i = 0; i < dim_D; i++) {D_vec[i] = 0.1*(i+1);}
+for (int i = 0; i < dim_D; i++) {D_vec[i] = 0.05*(i+10);}
 delta_t = 0.001; //dovrebbe essere 10^(-3) oppure 10^(-4) per assicurare stabilità
 N = 1000000;
 int N_traj = 400; //numero di volte in cui ricalcolo exit_time per una stessa coppia di mu e D così da poter fare la media del tempo di uscita relativo a quella coppia (la varianza del singolo exit_time è troppo grande per permettermi di fare una stima realistica con un solo valore) 
@@ -80,7 +80,7 @@ double *phi = (double *)malloc((N+1)*sizeof(double));
 // Matrice per i tempi medi di uscita: exit_times[indice_mu][indice_D]
 double **exit_times = (double **)malloc(dim_mu*sizeof(double *));
 double **mean_exit_times = (double **)malloc(dim_mu*sizeof(double *));
-for (int i = 0; i < 10; i++) {
+for (int i = 0; i < dim_mu; i++) {
    exit_times[i] = (double *)malloc(dim_D * sizeof(double));
    mean_exit_times[i] = (double *)malloc(dim_D * sizeof(double));
    }
@@ -97,13 +97,30 @@ for (int k = 0; k < N_traj; k++) {
 for (int n = 0; n < N; n++){	
    phi[n+1] = phi[n] + diff_phi(mu[j], lambda, phi[n], D_vec[i]);
    if (phi[n+1] > 0.0) {
-	 //  printf("Con D = %.3f, la barriera è stata attraversata al passo %d \n", D_vec[i], n+1);
+	  // printf("Con D = %.3f, la barriera è stata attraversata al passo %d \n", D_vec[i], n+1);
            exit_times[j][i] = n+1;
 	   mean_exit_times[j][i] += exit_times[j][i];
 	   N_traj_effettive += 1;
-	   break;}
-     }   
-   } 
+	   break;}}}
+   /////////////////////////
+   if (i==3 && j==1) { 
+    phi[0] = minimum1(mu[j], lambda);
+    for (int n = 0; n < N; n++){
+   phi[n+1] = phi[n] + diff_phi(mu[j], lambda, phi[n], D_vec[i]);}
+	  const char *l = "data_doublewell_bothwells.dat";
+//qui provo a fare il file di output, su cui stampo solo l'ultimo phi prodotto (cioè con l'ultimo valore di D)
+FILE *output_file_prova = fopen(l, "w");
+if (output_file_prova == NULL) { // Check open
+    printf("Error opening output file");
+    return 1; }
+fprintf(output_file_prova, "n      phi\n");
+for (int q = 0; q < N; q++) {  
+         fprintf(output_file_prova, "%d      %.5f      \n", q, phi[q]);
+   }
+}
+///////////////////////
+     
+  //}}
 
 // Calcola la media SOLO se c'è stata almeno un'uscita
         if (N_traj_effettive > 0) {
@@ -125,7 +142,7 @@ if (output_file == NULL) { // Check open
   }  //serve per il debugging
  // Write the results to the output file
   fprintf(output_file, "n      phi\n");
-  for (int j = 0; j < N; j++) {
+  for (int j = 0; j < 500000; j++) {  //senza che ci metto tutti gli N eventi, ne bastano 10000 per vedere se fa quello che deve fare
          fprintf(output_file, "%d      %.5f      \n", j, phi[j]);
    }
  
@@ -152,8 +169,17 @@ fclose(output_file_time);
 free(phi); //per liberare la memoria occupata da phi
 free(mu);
 free(D_vec);
+
+//ho delle matrici quindi devo liberare prima le righe interne
+for (int i = 0; i < dim_mu; i++) {
+    free(exit_times[i]);
+    free(mean_exit_times[i]);
+}
+//solo dopo posso liberare l'array principale
 free(exit_times);
 free(mean_exit_times);
+
+free(delta_V_vec);
 
 return 0;
 }
